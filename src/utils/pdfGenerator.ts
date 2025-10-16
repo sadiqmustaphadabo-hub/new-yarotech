@@ -7,7 +7,7 @@ interface SaleData {
   sale_date: string;
   total: number;
   issuer_name: string;
-  customers: {
+  customer: {
     name: string;
     email?: string;
     phone?: string;
@@ -21,7 +21,7 @@ interface SaleData {
   }>;
 }
 
-export const generateInvoicePDF = async (sale: SaleData) => {
+export const generateInvoicePDF = async (sale: SaleData, returnBase64 = false) => {
   const doc = new jsPDF({ unit: "pt", format: "a4" });
 
   const primaryColor: [number, number, number] = [33, 150, 243];
@@ -95,7 +95,7 @@ export const generateInvoicePDF = async (sale: SaleData) => {
   doc.setTextColor(0, 0, 0);
   doc.text("BILL TO:", marginX + 15, sectionTop + 45);
   doc.setFont("helvetica", "bold");
-  doc.text(sale.customers?.name || "N/A", marginX + 80, sectionTop + 45);
+  doc.text(sale.customer?.name || "Walk-in Customer", marginX + 80, sectionTop + 45);
 
   // --- ITEM TABLE ---
   const tableY = sectionTop + 100;
@@ -190,6 +190,10 @@ export const generateInvoicePDF = async (sale: SaleData) => {
   doc.setFontSize(8);
   doc.setTextColor(128, 128, 128);
   doc.text("Page 1 of 1", 297.5, 820, { align: "center" });
+
+  if (returnBase64) {
+    return doc.output('dataurlstring');
+  }
 
   doc.save(`invoice-${invoiceId}.pdf`);
 };

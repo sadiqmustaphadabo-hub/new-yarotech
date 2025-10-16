@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { apiClient } from "@/lib/api";
+import { supabaseApi, Product } from "@/lib/supabase-api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -17,11 +17,6 @@ interface SaleItem {
 }
 
 
-interface Product {
-  id: string;
-  name: string;
-  price: number;
-}
 
 interface SalesFormProps {
   onSaleCreated?: () => void;
@@ -39,9 +34,16 @@ export const SalesForm = ({ onSaleCreated }: SalesFormProps) => {
   }, []);
 
   const loadProducts = async () => {
-    const response = await apiClient.getProducts();
-    if (response.data) {
-      setProducts(response.data);
+    try {
+      const data = await supabaseApi.getProducts();
+      setProducts(data);
+    } catch (error) {
+      console.error("Failed to load products:", error);
+      toast({
+        title: "Failed to load products",
+        description: error instanceof Error ? error.message : "Unknown error",
+        variant: "destructive",
+      });
     }
   };
 
@@ -98,7 +100,7 @@ export const SalesForm = ({ onSaleCreated }: SalesFormProps) => {
     setLoading(true);
 
     try {
-      const response = await apiClient.createSale({
+      await supabaseApi.createSale({
         customer_name: customerName.trim(),
         issuer_name: issuerName,
         sale_items: saleItems.map((item) => ({
@@ -108,10 +110,6 @@ export const SalesForm = ({ onSaleCreated }: SalesFormProps) => {
           price: item.price,
         })),
       });
-
-      if (response.error) {
-        throw new Error(response.error);
-      }
 
       toast({ title: "Sale created successfully!" });
       setSaleItems([]);

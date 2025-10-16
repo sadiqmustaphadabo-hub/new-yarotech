@@ -1,28 +1,14 @@
 import { useEffect, useState } from "react";
-import { apiClient } from "@/lib/api";
+import { supabaseApi, SaleWithDetails } from "@/lib/supabase-api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FileDown, Mail } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { generateInvoicePDF } from "@/utils/pdfGenerator";
-import { sendInvoiceEmail } from "@/utils/emailInvoice";
-
-interface Sale {
-  id: string;
-  sale_date: string;
-  total: number;
-  issuer_name: string;
-  customers: {
-    name: string;
-    email: string;
-    phone: string;
-    address: string;
-  } | null;
-}
 
 export const SalesHistory = ({ refreshTrigger }: { refreshTrigger: number }) => {
-  const [sales, setSales] = useState<Sale[]>([]);
+  const [sales, setSales] = useState<SaleWithDetails[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -31,29 +17,47 @@ export const SalesHistory = ({ refreshTrigger }: { refreshTrigger: number }) => 
 
   const loadSales = async () => {
     setLoading(true);
-    const response = await apiClient.getSales();
-    
-    if (response.error) {
-      toast({ 
-        title: "Error loading sales", 
-        description: response.error,
-        variant: "destructive" 
+    try {
+      const data = await supabaseApi.getSales();
+      setSales(data);
+    } catch (error) {
+      toast({
+        title: "Error loading sales",
+        description: error instanceof Error ? error.message : "Unknown error",
+        variant: "destructive"
       });
-    } else {
-      setSales(response.data || []);
     }
     setLoading(false);
   };
 
   const handleDownloadInvoice = async (saleId: string) => {
     try {
-      const response = await apiClient.getSaleInvoiceData(saleId);
+      const sale = await supabaseApi.getSale(saleId);
 
-      if (response.error) {
-        throw new Error(response.error);
+      if (!sale) {
+        throw new Error("Sale not found");
       }
 
-      await generateInvoicePDF(response.data);
+      const invoiceData = {
+        id: sale.id,
+        customer: {
+          name: sale.customer?.name || "Walk-in Customer",
+          email: sale.customer?.email || "",
+          phone: sale.customer?.phone || "",
+          address: sale.customer?.address || ""
+        },
+        sale_date: sale.sale_date,
+        total: sale.total,
+        issuer_name: sale.issuer_name,
+        sale_items: sale.sale_items.map(item => ({
+          product_name: item.product_name,
+          quantity: item.quantity,
+          price: item.price,
+          total: item.quantity * item.price
+        }))
+      };
+
+      await generateInvoicePDF(invoiceData);
 
       toast({ title: "Invoice downloaded successfully!" });
     } catch (error) {
@@ -73,18 +77,45 @@ export const SalesHistory = ({ refreshTrigger }: { refreshTrigger: number }) => 
         description: "Please wait while we send the invoice."
       });
 
-      const response = await apiClient.getSaleInvoiceData(saleId);
+      const sale = await supabaseApi.getSale(saleId);
 
-      if (response.error) {
-        throw new Error(response.error);
+      if (!sale) {
+        throw new Error("Sale not found");
       }
 
-      // Note: Email functionality would need to be implemented in Django backend
-      // For now, just show success message
+      const invoiceData = {
+        id: sale.id,
+        customer: {
+          name: sale.customer?.name || "Walk-in Customer",
+          email: sale.customer?.email || "",
+          phone: sale.customer?.phone || "",
+          address: sale.customer?.address || ""
+        },
+        sale_date: sale.sale_date,
+        total: sale.total,
+        issuer_name: sale.issuer_name,
+        sale_items: sale.sale_items.map(item => ({
+          product_name: item.product_name,
+          quantity: item.quantity,
+          price: item.price,
+          total: item.quantity * item.price
+        }))
+      };
+
+      const pdfDataUrl = await generateInvoicePDF(invoiceData, true);
+
+      await supabaseApi.sendInvoiceEmail({
+        invoiceId: sale.id,
+        customerName: sale.customer?.name || "Walk-in Customer",
+        saleDate: sale.sale_date,
+        total: sale.total,
+        issuerName: sale.issuer_name,
+        pdfBase64: pdfDataUrl
+      });
+
       toast({
-        title: "Email feature not implemented",
-        description: "Email functionality needs to be implemented in Django backend",
-        variant: "destructive"
+        title: "Email sent successfully!",
+        description: "Invoice has been sent to info@yarotech.com.ng"
       });
 
     } catch (error) {
@@ -126,7 +157,7 @@ export const SalesHistory = ({ refreshTrigger }: { refreshTrigger: number }) => 
 
                   <div>
                     <p className="text-sm text-muted-foreground">Customer</p>
-                    <p className="font-medium">{sale.customers?.name || "N/A"}</p>
+                    <p className="font-medium">{sale.customer?.name || "Walk-in Customer"}</p>
                   </div>
 
                   <div>
